@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wodix Ultimate</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Orbitron:wght@600&display=swap" rel="stylesheet">
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Inter',sans-serif}
+body{background:#0b1118;color:white;min-height:100vh}
+
+nav{background:#081018;padding:15px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #1a2b40}
+nav b{font-family:'Orbitron';letter-spacing:2px}
+.menu{display:flex;gap:10px;flex-wrap:wrap}
+
+button{background:linear-gradient(135deg,#1f3cff,#00c6ff);border:none;color:white;padding:8px 14px;border-radius:8px;cursor:pointer}
+button:hover{opacity:.85}
+
+main{padding:25px}
+.section{display:none}
+.active{display:block}
+
+.card{background:#081018;padding:20px;border-radius:10px;margin-bottom:15px}
+.product{background:#0f1b27;padding:12px;margin:8px 0;border-radius:8px}
+
+.owner{color:gold}
+.admin{color:#ff6464}
+.mod{color:#00ffaa}
+.user{color:#7ab7ff}
+
+input,select{width:100%;margin:8px 0;padding:10px;background:#0f1b27;border:none;color:white;border-radius:6px}
+
+/* AUTH MODAL */
+.modal{position:fixed;inset:0;background:radial-gradient(circle,#000a,#000f);display:flex;justify-content:center;align-items:center}
+.authBox{background:#081018;padding:30px;border-radius:14px;width:340px;box-shadow:0 0 30px #000;text-align:center}
+.authBox h2{margin-bottom:15px;font-family:'Orbitron'}
+.authSwitch{margin-top:10px;font-size:14px;cursor:pointer;color:#7ab7ff}
+.authSwitch:hover{text-decoration:underline}
+
+/* CHAT */
+.chatMsg{background:#0f1b27;margin:6px 0;padding:8px;border-radius:6px;font-size:14px;display:flex;justify-content:space-between;align-items:center}
+.chatText{flex:1}
+.deleteBtn{background:#ff4b4b;margin-left:8px}
+
+</style>
+</head>
+<body>
+
+<nav>
+<b>WODIX</b>
+<div class="menu">
+<button onclick="showPage('home')">Главная</button>
+<button onclick="showPage('shop')">Магазин</button>
+<button onclick="showPage('chat')">Чат</button>
+<button onclick="showPage('account')">Профиль</button>
+<button id="ownerBtn" onclick="showPage('owner')" style="display:none">Owner Panel</button>
+</div>
+</nav>
+
+<main>
+
+<div id="home" class="section active"><div class="card"><h2>Добро пожаловать в Wodix</h2></div></div>
+
+<div id="shop" class="section"><h2>Магазин</h2><div id="productsContainer"></div></div>
+
+<div id="chat" class="section">
+<h2>Online Chat</h2>
+<div id="chatMessages"></div>
+<input id="chatInput" placeholder="Сообщение..." onkeydown="sendMsg(event)">
+</div>
+
+<div id="account" class="section">
+<h2>Профиль</h2>
+<div id="userInfo"></div>
+
+<div id="shopManage" style="display:none" class="card">
+<h3>Управление магазином</h3>
+<input id="itemName" placeholder="Название">
+<input id="itemPrice" placeholder="Цена">
+<input id="itemDesc" placeholder="Описание">
+<input id="itemLink" placeholder="Ссылка">
+<button onclick="addProduct()">Добавить товар</button>
+<select id="deleteSelect"></select>
+<button onclick="deleteProduct()">Удалить товар</button>
+</div>
+
+<button onclick="logout()">Выйти</button>
+</div>
+
+<div id="owner" class="section"><div class="card"><h2>Owner Panel</h2><div id="usersList"></div></div></div>
+
+</main>
+
+<!-- AUTH -->
+<div id="authModal" class="modal">
+<div class="authBox">
+<h2 id="authTitle">Вход</h2>
+<input id="authUser" placeholder="Логин">
+<input id="authPass" type="password" placeholder="Пароль">
+<button onclick="authAction()" id="authBtn">Войти</button>
+<div class="authSwitch" onclick="toggleAuth()" id="authSwitch">Нет аккаунта? Регистрация</div>
+</div>
+</div>
+
+<script>
+/* DATABASE */
+let users=JSON.parse(localStorage.getItem('users'))||{};
+let roles=JSON.parse(localStorage.getItem('roles'))||{};
+let products=JSON.parse(localStorage.getItem('products'))||[];
+let chat=JSON.parse(localStorage.getItem('chat'))||[];
+
+const OWNER='Angell';
+const OWNER_PASS=hash('Sleep');
+if(!roles[OWNER])roles[OWNER]='owner';
+
+function hash(t){let h=0;for(let i=0;i<t.length;i++)h=Math.imul(31,h)+t.charCodeAt(i)|0;return h.toString()}
+
+function saveAll(){
+localStorage.setItem('users',JSON.stringify(users));
+localStorage.setItem('roles',JSON.stringify(roles));
+localStorage.setItem('products',JSON.stringify(products));
+localStorage.setItem('chat',JSON.stringify(chat));
+}
+
+/* NAV */
+function showPage(id){document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active')}
+
+/* AUTH SYSTEM */
+let isLogin=true;
+function toggleAuth(){
+isLogin=!isLogin;
+authTitle.textContent=isLogin?'Вход':'Регистрация';
+authBtn.textContent=isLogin?'Войти':'Создать аккаунт';
+authSwitch.textContent=isLogin?'Нет аккаунта? Регистрация':'Уже есть аккаунт? Войти';
+}
+
+function authAction(){
+let u=authUser.value.trim();
+let p=hash(authPass.value);
+if(!u||!authPass.value)return alert('Заполни поля');
+
+if(isLogin){
+if((u===OWNER&&p===OWNER_PASS)||users[u]===p){
+localStorage.setItem('currentUser',u);
+authModal.style.display='none';
+updateUI();
+}else alert('Неверный логин или пароль');
+}else{
+if(users[u]||u===OWNER)return alert('Пользователь существует');
+users[u]=p;
+roles[u]='user';
+saveAll();
+alert('Аккаунт создан');
+toggleAuth();
+}
+}
+
+function logout(){localStorage.removeItem('currentUser');location.reload()}
+function role(u){return roles[u]||'user'}
+
+/* UI */
+function updateUI(){
+let user=localStorage.getItem('currentUser');
+let r=role(user);
+userInfo.innerHTML=`Вы: <b class="${r}">${user}</b> (${r})`;
+
+if(r==='owner'){ownerBtn.style.display='inline-block';renderUsers()}
+if(r==='admin'||r==='owner')shopManage.style.display='block';
+
+renderProducts();
+renderChat();
+}
+
+/* OWNER PANEL */
+function renderUsers(){
+usersList.innerHTML='';
+Object.keys(users).forEach(name=>{
+let r=role(name);
+let row=document.createElement('div');
+row.className='card';
+row.innerHTML=`
+<span class="${r}">${name} (${r})</span><br>
+<button onclick="setRole('${name}','admin')">Admin</button>
+<button onclick="setRole('${name}','mod')">Mod</button>
+<button onclick="setRole('${name}','user')">User</button>
+<button onclick="deleteUser('${name}')">Удалить</button>`;
+usersList.appendChild(row);
+})
+}
+
+function setRole(name,r){if(name===OWNER)return;roles[name]=r;saveAll();renderUsers()}
+function deleteUser(name){if(name===OWNER)return alert('Нельзя удалить Owner');delete users[name];delete roles[name];saveAll();renderUsers()}
+
+/* SHOP */
+function renderProducts(){
+productsContainer.innerHTML='';
+deleteSelect.innerHTML='';
+products.forEach((p,i)=>{
+productsContainer.innerHTML+=`<div class="product"><h3>${p.name}</h3><p>${p.desc}</p><b>${p.price}</b><br><a href="${p.link}" target="_blank">Перейти</a></div>`;
+deleteSelect.innerHTML+=`<option value="${i}">${p.name}</option>`;
+})}
+
+function addProduct(){
+let user=localStorage.getItem('currentUser');
+let r=role(user);
+if(!(r==='admin'||r==='owner'))return;
+products.push({name:itemName.value,price:itemPrice.value,desc:itemDesc.value,link:itemLink.value});
+saveAll();renderProducts();
+}
+
+function deleteProduct(){
+let user=localStorage.getItem('currentUser');
+let r=role(user);
+if(!(r==='admin'||r==='owner'))return;
+products.splice(deleteSelect.value,1);
+saveAll();renderProducts();
+}
+
+/* CHAT */
+function renderChat(){
+chatMessages.innerHTML='';
+let user=localStorage.getItem('currentUser');
+let r=role(user);
+chat.forEach((m,i)=>{
+let div=document.createElement('div');
+div.className='chatMsg';
+let del=(r==='owner'||r==='admin'||r==='mod')?`<button class='deleteBtn' onclick='deleteMsg(${i})'>X</button>`:'';
+div.innerHTML=`<span class='chatText'><b>${m.user}</b>: ${m.text}</span>${del}`;
+chatMessages.appendChild(div);
+})
+}
+
+function sendMsg(e){
+if(e.key!=='Enter')return;
+let user=localStorage.getItem('currentUser');
+if(!chatInput.value.trim())return;
+chat.push({user:user,text:chatInput.value});
+chatInput.value='';
+saveAll();renderChat();
+}
+
+function deleteMsg(i){
+let r=role(localStorage.getItem('currentUser'));
+if(!(r==='owner'||r==='admin'||r==='mod'))return;
+chat.splice(i,1);
+saveAll();renderChat();
+}
+
+/* START */
+if(localStorage.getItem('currentUser')){
+authModal.style.display='none';
+updateUI();
+}
+</script>
+</body>
+</html>
